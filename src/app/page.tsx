@@ -19,6 +19,11 @@ import MatchCountdown from "@/components/home/MatchCountdown";
 import SponsorBanner from "@/components/home/SponsorBanner";
 import StandingsSection from "@/components/home/StandingsSection";
 import FeaturedPlayers from "@/components/home/FeaturedPlayers";
+import {
+  filterNextRoundCards,
+  findNextRoundIds,
+  todayInJapan,
+} from "@/lib/featured-players";
 
 export const dynamic = "force-dynamic";
 
@@ -51,7 +56,7 @@ export default async function HomePage() {
     getLatestYouTubeVideo(),
     supabaseAdmin
       .from("featured_players")
-      .select("id, image_url, player_name, team_name")
+      .select("id, image_url, player_name, team_name, round_id")
       .eq("is_active", true)
       .order("order_num")
       .order("created_at"),
@@ -109,7 +114,17 @@ export default async function HomePage() {
     }))
     .sort((a, b) => b.goals - a.goals);
 
-  const featuredPlayers = (featuredData ?? []).map((d) => ({
+  // 次回の節に紐づくカードだけを出す（過去の節のカードは自動で出なくなる）
+  const nextRoundIds = findNextRoundIds(rounds, todayInJapan(new Date()));
+  const nextRoundCards = filterNextRoundCards(
+    (featuredData ?? []).map((d) => ({
+      ...d,
+      roundId: (d.round_id as string | null) ?? null,
+    })),
+    nextRoundIds,
+  );
+
+  const featuredPlayers = nextRoundCards.map((d) => ({
     id: d.id as string,
     imageUrl: d.image_url as string,
     playerName: (d.player_name as string) ?? "",
@@ -377,9 +392,7 @@ export default async function HomePage() {
               <span className="truncate text-sm font-bold text-ink group-hover:underline underline-offset-4">
                 {latestVideo?.title ?? "FUKUOKA SUPER LEAGUE公式YouTube"}
               </span>
-              <span className="flex-shrink-0 text-xs text-ink/70">
-                YouTube
-              </span>
+              <span className="flex-shrink-0 text-xs text-ink/70">YouTube</span>
             </div>
           </a>
         </section>

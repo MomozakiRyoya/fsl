@@ -32,7 +32,13 @@ function raw(d: Record<string, unknown>) {
     teamName: (d.team_name as string) ?? "",
     orderNum: (d.order_num as number) ?? 0,
     isActive: (d.is_active as boolean) ?? true,
+    roundId: (d.round_id as string | null) ?? null,
   };
+}
+
+/** 節の指定を DB に入れる形へ。空・文字列以外は「節なし」（null）。 */
+function toRoundId(value: unknown): string | null {
+  return typeof value === "string" && value.trim() !== "" ? value.trim() : null;
 }
 
 export async function GET() {
@@ -42,17 +48,22 @@ export async function GET() {
     .select("*")
     .order("order_num")
     .order("created_at");
-  if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+  if (error)
+    return NextResponse.json({ error: error.message }, { status: 500 });
   return NextResponse.json((data ?? []).map(raw));
 }
 
 export async function POST(request: Request) {
   const user = await checkAdmin();
-  if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  if (!user)
+    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
   const body = await request.json();
   if (!body.imageUrl)
-    return NextResponse.json({ error: "imageUrl is required" }, { status: 400 });
+    return NextResponse.json(
+      { error: "imageUrl is required" },
+      { status: 400 },
+    );
 
   const admin = getAdmin();
   const { data, error } = await admin
@@ -63,11 +74,15 @@ export async function POST(request: Request) {
       team_name: body.teamName ?? "",
       order_num: body.orderNum ?? 0,
       is_active: body.isActive ?? true,
+      round_id: toRoundId(body.roundId),
     })
     .select()
     .single();
 
   if (error || !data)
-    return NextResponse.json({ error: error?.message ?? "作成失敗" }, { status: 500 });
+    return NextResponse.json(
+      { error: error?.message ?? "作成失敗" },
+      { status: 500 },
+    );
   return NextResponse.json(raw(data as Record<string, unknown>));
 }
