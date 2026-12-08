@@ -1,5 +1,7 @@
 import { createClient as createAdmin } from "@supabase/supabase-js";
 import FeaturedPlayersAdminClient from "./FeaturedPlayersAdminClient";
+import { getRounds } from "@/lib/data";
+import { findNextRoundIds, todayInJapan } from "@/lib/featured-players";
 
 export default async function AdminFeaturedPlayersPage() {
   const admin = createAdmin(
@@ -7,7 +9,7 @@ export default async function AdminFeaturedPlayersPage() {
     process.env.SUPABASE_SERVICE_ROLE_KEY!,
   );
 
-  const [{ data }, { data: teamsData }, { data: playersData }] =
+  const [{ data }, { data: teamsData }, { data: playersData }, allRounds] =
     await Promise.all([
       admin
         .from("featured_players")
@@ -25,7 +27,21 @@ export default async function AdminFeaturedPlayersPage() {
         .select("player_id, name, team_id, image_url")
         .order("team_id")
         .order("number"),
+      getRounds().catch(() => []),
     ]);
+
+  // 節の選択肢（日付順）と、ホームに出る「次回の節」
+  const rounds = allRounds
+    .filter((r) => r.date !== "")
+    .map((r) => ({
+      id: r.id,
+      name: r.name,
+      leagueId: r.leagueId,
+      leagueName: r.leagueName,
+      date: r.date,
+    }))
+    .sort((a, b) => a.date.localeCompare(b.date));
+  const nextRoundIds = findNextRoundIds(allRounds, todayInJapan(new Date()));
 
   const items = (data ?? []).map((d) => ({
     id: d.id as string,
@@ -34,6 +50,7 @@ export default async function AdminFeaturedPlayersPage() {
     teamName: (d.team_name as string) ?? "",
     orderNum: (d.order_num as number) ?? 0,
     isActive: (d.is_active as boolean) ?? true,
+    roundId: (d.round_id as string | null) ?? null,
   }));
 
   const teams = (teamsData ?? []).map((t) => ({
@@ -67,6 +84,8 @@ export default async function AdminFeaturedPlayersPage() {
       initialItems={items}
       teams={teams}
       players={players}
+      rounds={rounds}
+      nextRoundIds={nextRoundIds}
     />
   );
 }

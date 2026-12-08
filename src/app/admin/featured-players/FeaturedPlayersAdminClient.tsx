@@ -10,6 +10,15 @@ interface FeaturedPlayer {
   teamName: string;
   orderNum: number;
   isActive: boolean;
+  roundId: string | null;
+}
+
+interface RoundItem {
+  id: string;
+  name: string;
+  leagueId: string;
+  leagueName: string;
+  date: string;
 }
 
 interface TeamItem {
@@ -30,14 +39,16 @@ type FormData = {
   teamName: string;
   orderNum: string;
   isActive: boolean;
+  roundId: string;
 };
 
-const defaultForm = (): FormData => ({
+const defaultForm = (roundId = ""): FormData => ({
   imageUrl: "",
   playerName: "",
   teamName: "",
   orderNum: "0",
   isActive: true,
+  roundId,
 });
 
 function Modal({
@@ -74,11 +85,33 @@ export default function FeaturedPlayersAdminClient({
   initialItems,
   teams = [],
   players = [],
+  rounds = [],
+  nextRoundIds = [],
 }: {
   initialItems: FeaturedPlayer[];
   teams?: TeamItem[];
   players?: PlayerItem[];
+  rounds?: RoundItem[];
+  nextRoundIds?: string[];
 }) {
+  const roundLabel = (r: RoundItem) =>
+    `${r.date} ${r.leagueName} ${r.name}${nextRoundIds.includes(r.id) ? "（次回）" : ""}`;
+  // 追加時の初期値: 次回の節（選べるチームがプレミアなのでプレミアを優先）
+  const defaultRoundId =
+    rounds.find((r) => nextRoundIds.includes(r.id) && r.leagueId === "premier")
+      ?.id ??
+    nextRoundIds[0] ??
+    "";
+  /** ホームに出ない理由。出るカードは null。 */
+  const hiddenReason = (item: FeaturedPlayer): string | null => {
+    if (!item.isActive) return "非表示";
+    if (!item.roundId) return "節が未設定";
+    if (!nextRoundIds.includes(item.roundId)) {
+      const round = rounds.find((r) => r.id === item.roundId);
+      return round ? `${round.date} ${round.name}` : "過去の節";
+    }
+    return null;
+  };
   const [items, setItems] = useState(initialItems);
   const [modal, setModal] = useState<"create" | "edit" | "delete" | null>(null);
   const [target, setTarget] = useState<FeaturedPlayer | null>(null);
@@ -123,7 +156,7 @@ export default function FeaturedPlayersAdminClient({
   };
 
   const openCreate = () => {
-    setForm(defaultForm());
+    setForm(defaultForm(defaultRoundId));
     setSelectedTeamId("");
     setSelectedPlayerId("");
     setTarget(null);
@@ -143,6 +176,7 @@ export default function FeaturedPlayersAdminClient({
       teamName: item.teamName,
       orderNum: String(item.orderNum),
       isActive: item.isActive,
+      roundId: item.roundId ?? "",
     });
     setTarget(item);
     setModal("edit");
@@ -156,6 +190,7 @@ export default function FeaturedPlayersAdminClient({
       teamName: form.teamName,
       orderNum: Number(form.orderNum) || 0,
       isActive: form.isActive,
+      roundId: form.roundId,
     };
     const url =
       modal === "edit" && target
@@ -250,12 +285,21 @@ export default function FeaturedPlayersAdminClient({
                 alt={item.playerName}
                 className="w-full h-full object-cover"
               />
-              {!item.isActive && (
-                <div className="absolute inset-0 bg-black/60 flex items-center justify-center">
+              {hiddenReason(item) ? (
+                <div className="absolute inset-0 bg-black/60 flex flex-col items-center justify-center gap-1 px-2 text-center">
                   <span className="text-xs text-white/60 font-bold">
-                    非表示
+                    {hiddenReason(item)}
                   </span>
+                  {item.isActive && (
+                    <span className="text-[10px] text-white/50">
+                      ホームには出ません
+                    </span>
+                  )}
                 </div>
+              ) : (
+                <span className="absolute top-2 left-2 px-2 py-1 rounded-md bg-amber-400 text-[10px] font-black text-[#0c1e42]">
+                  ホームに表示中
+                </span>
               )}
               <div
                 className="absolute bottom-0 left-0 right-0 p-3"
@@ -404,6 +448,30 @@ export default function FeaturedPlayersAdminClient({
                     </p>
                   )}
               </div>
+            </div>
+            {/* 出場する節 */}
+            <div>
+              <label className="block text-xs font-semibold text-white/50 uppercase tracking-wider mb-1.5">
+                出場する節
+              </label>
+              <select
+                value={form.roundId}
+                onChange={(e) => setForm({ ...form, roundId: e.target.value })}
+                className="w-full px-3 py-2.5 text-sm rounded-lg border border-white/10 bg-[#060b14] text-white outline-none focus:border-amber-500/50"
+              >
+                <option value="">-- 節を選択 --</option>
+                {form.roundId && !rounds.some((r) => r.id === form.roundId) && (
+                  <option value={form.roundId}>過去の節（一覧に無い節）</option>
+                )}
+                {rounds.map((r) => (
+                  <option key={r.id} value={r.id}>
+                    {roundLabel(r)}
+                  </option>
+                ))}
+              </select>
+              <p className="text-[11px] text-white/40 mt-1">
+                ホームには「次回」の節のカードだけが出ます。節が終わると自動で出なくなります。
+              </p>
             </div>
             <div className="flex items-center justify-between">
               <label className="flex items-center gap-2 cursor-pointer">

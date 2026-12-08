@@ -32,7 +32,13 @@ function raw(d: Record<string, unknown>) {
     teamName: (d.team_name as string) ?? "",
     orderNum: (d.order_num as number) ?? 0,
     isActive: (d.is_active as boolean) ?? true,
+    roundId: (d.round_id as string | null) ?? null,
   };
+}
+
+/** 節の指定を DB に入れる形へ。空・文字列以外は「節なし」（null）。 */
+function toRoundId(value: unknown): string | null {
+  return typeof value === "string" && value.trim() !== "" ? value.trim() : null;
 }
 
 export async function PATCH(
@@ -40,7 +46,8 @@ export async function PATCH(
   { params }: { params: Promise<{ id: string }> },
 ) {
   const user = await checkAdmin();
-  if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  if (!user)
+    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
   const { id } = await params;
   const body = await request.json();
@@ -52,6 +59,7 @@ export async function PATCH(
   if (body.teamName !== undefined) updates.team_name = body.teamName;
   if (body.orderNum !== undefined) updates.order_num = body.orderNum;
   if (body.isActive !== undefined) updates.is_active = body.isActive;
+  if (body.roundId !== undefined) updates.round_id = toRoundId(body.roundId);
 
   const { data, error } = await admin
     .from("featured_players")
@@ -60,7 +68,13 @@ export async function PATCH(
     .select()
     .single();
 
-  if (error || !data) return NextResponse.json({ error: "更新失敗" }, { status: 500 });
+  if (error || !data) {
+    console.error("[PATCH featured_player] error:", error?.message, "id:", id);
+    return NextResponse.json(
+      { error: "更新失敗" + (error ? `: ${error.message}` : "") },
+      { status: 500 },
+    );
+  }
   return NextResponse.json(raw(data as Record<string, unknown>));
 }
 
@@ -69,7 +83,8 @@ export async function DELETE(
   { params }: { params: Promise<{ id: string }> },
 ) {
   const user = await checkAdmin();
-  if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  if (!user)
+    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
   const { id } = await params;
   const admin = getAdmin();
